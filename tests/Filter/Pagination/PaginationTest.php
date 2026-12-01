@@ -31,13 +31,17 @@ it('works with pagination', function (): void {
     /** @var LengthAwarePaginator $paginator */
     $paginator = $query->paginate();
 
-    $queryLog = collect(DB::getQueryLog())->map(
-        fn ($query) => collect($query)->only('query', 'bindings')->toArray(),
-    );
+    $queryLog = collect(DB::getQueryLog())->map(fn ($query) => [
+        // Laravel < 13.10 doesn't delimit the aggregate alias. Upgrade it to the current format.
+        // https://github.com/laravel/framework/pull/60140/changes
+        // This preg_replace can be removed once we drop the older Laravel versions.
+        'query'    => preg_replace('/ as aggregate\b/', ' as "aggregate"', $query['query']),
+        'bindings' => $query['bindings'],
+    ]);
 
     expect($queryLog->toArray())->toBe([
         [
-            'query'    => 'select count(*) as aggregate from "authors" where "authors"."name" = ?',
+            'query'    => 'select count(*) as "aggregate" from "authors" where "authors"."name" = ?',
             'bindings' => [
                 'George Raymond Richard Martin',
             ],
