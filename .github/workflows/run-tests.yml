@@ -67,6 +67,11 @@ jobs:
         run: composer show -D
 
       - name: Execute tests
+        if: matrix.coverage != 'pcov'
+        run: vendor/bin/pest --ci --no-coverage
+
+      - name: Execute tests (with coverage)
+        if: matrix.coverage == 'pcov'
         run: vendor/bin/pest --ci
 
       - name: Upload coverage
