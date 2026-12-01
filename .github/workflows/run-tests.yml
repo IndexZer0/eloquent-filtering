@@ -11,33 +11,32 @@ on:
 
 jobs:
   test:
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     timeout-minutes: 5
+
     strategy:
       fail-fast: true
       matrix:
-        os: [ubuntu-latest]
-        laravel: [
-          # laravel 10
-          {laravel: 10.*, php: 8.2, testbench: ^8.22.0, pest: 2.*, pest-plugin-arch: ^2.7.0, carbon: ^2.63},
-          {laravel: 10.*, php: 8.3, testbench: ^8.22.0, pest: 2.*, pest-plugin-arch: ^2.7.0, carbon: ^2.63},
-          # laravel 11
-          {laravel: 11.*, php: 8.2, testbench: 9.*, pest: 3.*, pest-plugin-arch: 3.*, carbon: ^2.63},
-          {laravel: 11.*, php: 8.3, testbench: 9.*, pest: 3.*, pest-plugin-arch: 3.*, carbon: ^2.63},
-          {laravel: 11.*, php: 8.4, testbench: 9.*, pest: 3.*, pest-plugin-arch: 3.*, carbon: ^2.63},
-          # laravel 12
-          {laravel: 12.*, php: 8.2, testbench: 10.*, pest: 3.*, pest-plugin-arch: 3.*, carbon: ^3.00},
-          {laravel: 12.*, php: 8.3, testbench: 10.*, pest: ^4.1.4, pest-plugin-arch: 4.*, carbon: ^3.00},
-          {laravel: 12.*, php: 8.4, testbench: 10.*, pest: ^4.1.4, pest-plugin-arch: 4.*, carbon: ^3.00},
-          {laravel: 12.*, php: 8.5, testbench: 10.*, pest: ^4.1.4, pest-plugin-arch: 4.*, carbon: ^3.00},
-          # laravel 13
-          { laravel: 13.*, php: 8.3, testbench: 11.*, pest: ^4.1.4, pest-plugin-arch: 4.*, carbon: ^3.00 },
-          { laravel: 13.*, php: 8.4, testbench: 11.*, pest: ^4.1.4, pest-plugin-arch: 4.*, carbon: ^3.00 },
-          { laravel: 13.*, php: 8.5, testbench: 11.*, pest: ^4.1.4, pest-plugin-arch: 4.*, carbon: ^3.00 }
-        ]
+        php: [8.2, 8.3, 8.4, 8.5, 8.6]
+        laravel: [10.*, 11.*, 12.*, 13.*]
         stability: [prefer-lowest, prefer-stable]
+        include:
+          - { laravel: 10.*, testbench: ^8.22.0, carbon: ^2.63 }
+          - { laravel: 11.*, testbench: 9.*,      carbon: ^2.63 }
+          - { laravel: 12.*, testbench: 10.*,     carbon: ^3.00 }
+          - { laravel: 13.*, testbench: 11.*,     carbon: ^3.00 }
+          # single coverage job
+          - { php: 8.2, laravel: 10.*, stability: prefer-lowest, coverage: pcov }
+        exclude:
+          - { laravel: 10.*, php: 8.4 }
+          - { laravel: 10.*, php: 8.5 }
+          - { laravel: 10.*, php: 8.6 }
+          - { laravel: 11.*, php: 8.5 }
+          - { laravel: 11.*, php: 8.6 }
+          - { laravel: 12.*, php: 8.6 }
+          - { laravel: 13.*, php: 8.2 }
 
-    name: PHP ${{ matrix.laravel.php }} - Laravel ${{ matrix.laravel.laravel }} - PEST ${{ matrix.laravel.pest }} - ${{ matrix.stability }} - ${{ matrix.os }}
+    name: P${{ matrix.php }} - L${{ matrix.laravel }} - ${{ matrix.stability }}
 
     steps:
       - name: Checkout code
@@ -46,9 +45,9 @@ jobs:
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
         with:
-          php-version: ${{ matrix.laravel.php }}
-          extensions: dom, curl, libxml, mbstring, zip, pcntl, pdo, sqlite, pdo_sqlite, bcmath, soap, intl, gd, exif, iconv, imagick, fileinfo
-          coverage: pcov
+          php-version: ${{ matrix.php }}
+          extensions: dom, curl, libxml, mbstring, zip, pcntl, pdo, sqlite, pdo_sqlite, bcmath, intl, iconv, fileinfo
+          coverage: ${{ matrix.coverage || 'none' }}
 
       - name: Setup problem matchers
         run: |
@@ -57,22 +56,20 @@ jobs:
 
       - name: Install dependencies
         run: |
-          composer require "laravel/framework:${{ matrix.laravel.laravel }}" "orchestra/testbench:${{ matrix.laravel.testbench }}" "nesbot/carbon:${{ matrix.laravel.carbon }}" "pestphp/pest:${{ matrix.laravel.pest }}" "pestphp/pest-plugin-arch:${{ matrix.laravel.pest-plugin-arch }}" "pestphp/pest-plugin-laravel:${{ matrix.laravel.pest }}" --no-interaction --no-update
+          composer require "laravel/framework:${{ matrix.laravel }}" "orchestra/testbench:${{ matrix.testbench }}" "nesbot/carbon:${{ matrix.carbon }}" --no-interaction --no-update
           composer update --${{ matrix.stability }} --prefer-dist --no-interaction
 
-      - name: List Installed Dependencies
+      - name: List installed dependencies
         run: composer show -D
 
       - name: Execute tests
         run: vendor/bin/pest --ci
 
-      - name: Code Coverage Upload
-        uses: codecov/codecov-action@v7.0.0
-        if: matrix.laravel.php == '8.2' && matrix.laravel.laravel == '10.*' && matrix.stability == 'prefer-lowest'
+      - name: Upload coverage
+        if: matrix.coverage == 'pcov'
+        uses: codecov/codecov-action@v6.0.1
         with:
-          token: ${{ secrets.CODECOV_TOKEN }} # not required for public repos
+          token: ${{ secrets.CODECOV_TOKEN }}
           slug: IndexZer0/eloquent-filtering
-          files: ./build/logs/clover.xml # optional
-          name: codecov-umbrella # optional
-          fail_ci_if_error: true # optional (default = false)
-          verbose: true # optional (default = false)
+          files: ./build/logs/clover.xml
+          fail_ci_if_error: true
